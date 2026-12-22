@@ -18,6 +18,9 @@ _GEOREF_LON_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"
 _GEOREF_LAT_LETTERS = "ABCDEFGHJKLM"
 _GEOREF_SUB_LETTERS = "ABCDEFGHJKLMNPQ"
 
+_UTM_BAND_S_MIN_LAT = 31.999
+_UTM_BAND_S_MAX_LAT = 40.001
+
 _HEMISPHERES: dict[str, tuple[str, float]] = {
     "N": ("lat", 1.0),
     "NORTH": ("lat", 1.0),
@@ -46,9 +49,11 @@ def _get_utm_transformer(zone: int, is_south: bool) -> pyproj.Transformer:
 
 
 def _normalize_string(s: str) -> str:
+    s = s.replace(r"\'", "'").replace(r'\"', '"')
     s = s.strip().strip("\"'").strip("()[]{},; \t\n\r").strip("\"'")
     s = s.replace("′", "'").replace("″", '"')
     s = s.replace("''", '"').replace("\u2019\u2019", '"')
+    s = s.replace("\u2018", "'").replace("\u2019", "'")
     s = s.replace("\u201c", '"').replace("\u201d", '"')
     s = s.replace("º", "°")
     return s.strip()
@@ -63,7 +68,7 @@ def _parse_single_coord(token: str) -> tuple[float, str | None] | None:
     hemi_sign: float = 1.0
 
     # 1. Hemisphere prefix: e.g. "N37.8", "N 37.8", "North 37.8"
-    m_pre = re.match(r"^([NSEW]|North|South|East|West)\s*(.+)$", token, re.IGNORECASE)
+    m_pre = re.match(r"^(North|South|East|West|[NSEW])(?![A-Za-z])\s*(.+)$", token, re.IGNORECASE)
     if m_pre:
         hemi_name = m_pre.group(1).upper()
         if hemi_name in _HEMISPHERES:
@@ -82,13 +87,21 @@ def _parse_single_coord(token: str) -> tuple[float, str | None] | None:
             m_suf = re.search(r"([NSEWnsew])$", token)
             if m_suf:
                 hemi_char = m_suf.group(1).upper()
-                prefix = token[: m_suf.start()].strip()
-                # Disambiguate seconds unit 's' from South hemisphere
+                raw_prefix = token[: m_suf.start()]
+                prefix = raw_prefix.strip()
+                # Disambiguate seconds unit 's' from South hemisphere:
+                # only treat trailing s/S as seconds when attached directly to a digit
+                # (no preceding space) and either lowercase 's' or preceded by d/m/deg/min units.
                 is_seconds = False
-                if hemi_char == "S" and re.search(r"\d$", prefix):
-                    parts = re.split(r"[\s°'\"dms]+", prefix)
-                    parts = [p for p in parts if p]
-                    if len(parts) >= 2 or re.search(r"['′m]|min|[°d]|deg", prefix, re.IGNORECASE):
+                if hemi_char == "S" and re.search(r"\d$", raw_prefix):
+                    parts = [p for p in re.split(r"[\s°'\"dms]+", prefix) if p]
+                    if (
+                        m_suf.group(1) == "s"
+                        and (
+                            len(parts) >= 2
+                            or re.search(r"['′m]|min|[°d]|deg", prefix, re.IGNORECASE)
+                        )
+                    ) or re.search(r"[dm]|min|deg", prefix, re.IGNORECASE):
                         is_seconds = True
 
                 if not is_seconds and hemi_char in _HEMISPHERES:
@@ -114,25 +127,33 @@ def _parse_single_coord(token: str) -> tuple[float, str | None] | None:
     token = token.replace(":", " ")
     if " " in token:
         parts = token.split()
-        if parts and parts[-1].upper() in _HEMISPHERES:
-            if direction is None:
-                direction, h_sign = _HEMISPHERES[parts[-1].upper()]
-                final_sign = final_sign * h_sign
-            parts = parts[:-1]
+        nums: list[float]
         try:
             nums = [float(p) for p in parts]
         except ValueError:
             nums = []
-        if len(nums) == 1:
-            val = nums[0]
-        elif len(nums) == 2:
-            val = nums[0] + nums[1] / 60.0
-        elif len(nums) >= 3:
-            val = nums[0] + nums[1] / 60.0 + nums[2] / 3600.0
-        else:
-            val = None
 
-        if val is not None:
+        if nums:
+            if any(math.isnan(n) or math.isinf(n) or n < 0 for n in nums):
+                return None
+            if len(nums) == 1:
+                val = nums[0]
+            elif len(nums) == 2:
+                if not float(nums[0]).is_integer() or not (0.0 <= nums[1] < 60.0):
+                    return None
+                val = nums[0] + nums[1] / 60.0
+            elif len(nums) == 3:
+                if not (
+                    float(nums[0]).is_integer()
+                    and float(nums[1]).is_integer()
+                    and 0.0 <= nums[1] < 60.0
+                    and 0.0 <= nums[2] < 60.0
+                ):
+                    return None
+                val = nums[0] + nums[1] / 60.0 + nums[2] / 3600.0
+            else:
+                return None
+
             val = val * final_sign
             return (val, direction) if not (math.isnan(val) or math.isinf(val)) else None
 
@@ -152,12 +173,9 @@ def _parse_single_coord(token: str) -> tuple[float, str | None] | None:
     min_str = m.group("min")
     sec_str = m.group("sec")
 
-    try:
-        deg = float(deg_str)
-        minutes = float(min_str) if min_str is not None else 0.0
-        seconds = float(sec_str) if sec_str is not None else 0.0
-    except (ValueError, TypeError):
-        return None
+    deg = float(deg_str)
+    minutes = float(min_str) if min_str is not None else 0.0
+    seconds = float(sec_str) if sec_str is not None else 0.0
 
     if min_str is not None and (not deg.is_integer() or not (0.0 <= minutes < 60.0)):
         return None
@@ -174,56 +192,57 @@ def _parse_single_coord(token: str) -> tuple[float, str | None] | None:
 def _parse_utm(s: str) -> tuple[float, float] | None:
     s = _normalize_string(s)
     pattern = (
-        r"^(?:(?:UTM(?:\s+Zone)?|Zone)\s*:?\s*)?(?P<zone>\d{1,2})\s*(?P<band>[A-Za-z]+)?\s*[,;]?\s*"
-        r"(?P<east>\d+(?:\.\d+)?)\s*(?:mE|m)?\s*[,;]?\s*"
-        r"(?P<north>\d+(?:\.\d+)?)\s*(?:mN|m)?$"
+        r"^(?:(?:UTM(?:\s+Zone)?|Zone)\s*:?\s*)?(?P<zone>\d{1,2})"
+        r"(?:(?:\s*(?P<band>[A-Za-z]+)\s*[,;:]?\s*)|(?:\s*[,;:]\s*|\s+))"
+        r"(?P<east>\d+(?:\.\d+)?)"
+        r"(?:(?:\s*(?:m?E|m)\s*[,;]?\s*)|(?:\s*[,;]\s*|\s+))"
+        r"(?P<north>\d+(?:\.\d+)?)\s*(?:m?N|m)?$"
     )
     m = re.match(pattern, s, re.IGNORECASE)
     if not m:
         return None
 
-    try:
-        zone = int(m.group("zone"))
-        easting = float(m.group("east"))
-        northing = float(m.group("north"))
-    except (ValueError, TypeError):
-        return None
+    zone = int(m.group("zone"))
+    easting = float(m.group("east"))
+    northing = float(m.group("north"))
 
     if not (1 <= zone <= 60):
         return None
+    if not (100_000.0 <= easting <= 900_000.0 and 0.0 <= northing <= 10_000_000.0):
+        return None
+
+    def _transform(is_south: bool) -> tuple[float, float] | None:
+        try:
+            t = _get_utm_transformer(zone, is_south=is_south)
+            lon, lat = t.transform(easting, northing)
+            if math.isnan(lon) or math.isnan(lat):
+                return None
+            if not (-180.0 <= lon <= 180.0 and -90.0 <= lat <= 90.0):
+                return None
+            return float(lon), float(lat)
+        except (pyproj.exceptions.ProjError, ValueError, TypeError):
+            return None
 
     band = m.group("band").upper() if m.group("band") else None
-    is_south = False
-    if band:
-        # In UTM context, single-letter S/N are hemisphere indicators (ArcGIS Pro convention).
-        # Band letters (C-X) are an MGRS concept handled by _parse_mgrs_or_usng.
-        if band in ("S", "SOUTH") or (len(band) == 1 and band in "CDEFGHJKLM"):
-            is_south = True
-        elif band in ("N", "NORTH") or (len(band) == 1 and band in "NPQRTUVWX"):
-            is_south = False
-        else:
-            return None
-
-    try:
-        t = _get_utm_transformer(zone, is_south=is_south)
-        lon, lat = t.transform(easting, northing)
-        if not (-180.0 <= lon <= 180.0 and -90.0 <= lat <= 90.0):
-            return None
-        return float(lon), float(lat)
-    except (pyproj.exceptions.ProjError, ValueError, TypeError):
-        return None
+    if band is None or band in ("N", "NORTH") or (len(band) == 1 and band in "PQRTUVWX"):
+        return _transform(is_south=False)
+    if band == "SOUTH" or (len(band) == 1 and band in "CDEFGHJKLM"):
+        return _transform(is_south=True)
+    if band == "S":
+        north_res = _transform(is_south=False)
+        if north_res is not None and _UTM_BAND_S_MIN_LAT <= north_res[1] <= _UTM_BAND_S_MAX_LAT:
+            return north_res
+        return _transform(is_south=True)
+    return None
 
 
 def _parse_mgrs_or_usng(s: str) -> tuple[float, float] | None:
-    s = s.replace(" ", "").upper()
+    s = re.sub(r"\s+", "", s).upper()
     m = re.match(r"^(\d{1,2})([C-HJ-NP-X])([A-HJ-NP-Z]{2})(\d*)$", s)
     if not m:
         return None
 
-    try:
-        zone = int(m.group(1))
-    except ValueError:
-        return None
+    zone = int(m.group(1))
 
     if not (1 <= zone <= 60):
         return None
@@ -231,7 +250,7 @@ def _parse_mgrs_or_usng(s: str) -> tuple[float, float] | None:
     band = m.group(2)
     sq = m.group(3)
     digits = m.group(4)
-    if len(digits) % 2 != 0:
+    if len(digits) % 2 != 0 or len(digits) > 10:
         return None
 
     col_char, row_char = sq[0], sq[1]
@@ -256,7 +275,7 @@ def _parse_mgrs_or_usng(s: str) -> tuple[float, float] | None:
         northing = northing_100k + 50000.0
 
     band_idx = _BANDS.index(band)
-    approx_lat = -80.0 + band_idx * 8.0 + 4.0
+    approx_lat = 78.0 if band == "X" else -80.0 + band_idx * 8.0 + 4.0
     is_south = band_idx < 10
 
     approx_northing = (approx_lat / 90.0) * 10000000.0
@@ -277,7 +296,7 @@ def _parse_mgrs_or_usng(s: str) -> tuple[float, float] | None:
 
 
 def _parse_gars(s: str) -> tuple[float, float] | None:
-    s = s.replace(" ", "").upper()
+    s = re.sub(r"\s+", "", s).upper()
     m = re.match(r"^(\d{3})([A-HJ-NP-Z]{2})(?:([1-4])([1-9])?)?$", s)
     if not m:
         return None
@@ -287,8 +306,6 @@ def _parse_gars(s: str) -> tuple[float, float] | None:
         return None
 
     lat_str = m.group(2)
-    if lat_str[0] not in _GARS_LAT_LETTERS or lat_str[1] not in _GARS_LAT_LETTERS:
-        return None
 
     lat_idx = _GARS_LAT_LETTERS.index(lat_str[0]) * 24 + _GARS_LAT_LETTERS.index(lat_str[1])
     if lat_idx >= 360:
@@ -327,7 +344,7 @@ def _parse_gars(s: str) -> tuple[float, float] | None:
 
 
 def _parse_georef(s: str) -> tuple[float, float] | None:
-    s = s.replace(" ", "").upper()
+    s = re.sub(r"\s+", "", s).upper()
     m = re.match(r"^([A-HJ-NP-Z][A-HJ-M])([A-HJ-NP-Q]{2})((?:\d{2}){1,4})$", s)
     if not m:
         return None
@@ -346,6 +363,8 @@ def _parse_georef(s: str) -> tuple[float, float] | None:
     scale = 10 ** (k - 2)
     min_lon = int(digits[:k]) / scale
     min_lat = int(digits[k:]) / scale
+    if not (0.0 <= min_lon < 60.0 and 0.0 <= min_lat < 60.0):
+        return None
     lon += (min_lon + 0.5 / scale) / 60.0
     lat += (min_lat + 0.5 / scale) / 60.0
 
@@ -366,7 +385,11 @@ def _split_coord_string(s: str) -> list[str] | None:
 
     # Case 2: Compact unspaced formats with hemisphere prefixes or suffixes
     # Subcase 2a: Hemisphere prefixes: e.g. "N37.824553W122.248383"
-    m_pref = re.match(r"^([NSEW][^NSEW]+?)\s*([NSEW].+)$", s, re.IGNORECASE)
+    m_pref = re.match(
+        r"^([NSEW]\s*[0-9+-][^NSEW]*?)\s*([NSEW]\s*[0-9+-].+)$",
+        s,
+        re.IGNORECASE,
+    )
     if m_pref:
         return [m_pref.group(1).strip(), m_pref.group(2).strip()]
 
@@ -398,9 +421,12 @@ def _split_coord_string(s: str) -> list[str] | None:
             return [" ".join(clean_tokens[:idx]), " ".join(clean_tokens[idx:])]
 
     # Tokens with hemisphere suffixes: e.g. ["37", "49", "28.39", "N", "122", "14", "54.18", "W"]
-    hemi_suffix_indices = [
-        i for i, t in enumerate(clean_tokens) if is_hemi(t) or re.search(r"[0-9][NSEWnsew]$", t)
-    ]
+    # Prefer standalone hemisphere tokens first so seconds units like "28.39s" are not misclassified.
+    hemi_suffix_indices = [i for i, t in enumerate(clean_tokens) if is_hemi(t)]
+    if len(hemi_suffix_indices) != 2:
+        hemi_suffix_indices = [
+            i for i, t in enumerate(clean_tokens) if is_hemi(t) or re.search(r"[0-9][NSEWnsew]$", t)
+        ]
     if len(hemi_suffix_indices) == 2:
         split_idx = hemi_suffix_indices[0] + 1
         return [" ".join(clean_tokens[:split_idx]), " ".join(clean_tokens[split_idx:])]
@@ -415,9 +441,9 @@ def _split_coord_string(s: str) -> list[str] | None:
 
 def _orient_lon_lat(val1: float, val2: float) -> tuple[float, float]:
     """Guess lon/lat assignment from value ranges: |v| > 90 must be longitude."""
-    if abs(val1) > 90 and abs(val2) <= 90:
+    if abs(val1) > 90 >= abs(val2):
         return val1, val2
-    if abs(val2) > 90 and abs(val1) <= 90:
+    if abs(val2) > 90 >= abs(val1):
         return val2, val1
     return val1, val2  # default: (lon, lat) order
 
@@ -450,7 +476,13 @@ def parse_coordinates(*args: Any) -> tuple[float, float] | None:
         return parse_coordinates(*args[0])
 
     # Fast path for direct numeric arguments: (float/int, float/int)
-    if len(args) == 2 and isinstance(args[0], (int, float)) and isinstance(args[1], (int, float)):
+    if (
+        len(args) == 2
+        and isinstance(args[0], (int, float))
+        and not isinstance(args[0], bool)
+        and isinstance(args[1], (int, float))
+        and not isinstance(args[1], bool)
+    ):
         lon, lat = _orient_lon_lat(float(args[0]), float(args[1]))
         if -180.0 <= lon <= 180.0 and -90.0 <= lat <= 90.0:
             return float(lon), float(lat)
@@ -511,9 +543,6 @@ def parse_coordinates(*args: Any) -> tuple[float, float] | None:
         lon, lat = _orient_lon_lat(val1, val2)
 
     if not (-180.0 <= lon <= 180.0 and -90.0 <= lat <= 90.0):
-        return None
-
-    if math.isnan(lon) or math.isnan(lat) or math.isinf(lon) or math.isinf(lat):
         return None
 
     return float(lon), float(lat)

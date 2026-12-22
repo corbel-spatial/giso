@@ -42,6 +42,21 @@ DDM_EXPECTED_LON = -(122.0 + 14.903 / 60.0)
         ("N37.8245529, W122.2483823", OAKLAND_LON, OAKLAND_LAT, 1e-6),
         ("N 37.8245529, W 122.2483823", OAKLAND_LON, OAKLAND_LAT, 1e-6),
         ("33.8688 S, 151.2093 E", 151.2093, -33.8688, 1e-6),
+        # Full-word hemisphere suffixes & prefixes
+        ("37.8245529 North, 122.2483823 West", OAKLAND_LON, OAKLAND_LAT, 1e-6),
+        ("33.8688 South, 151.2093 East", 151.2093, -33.8688, 1e-6),
+        ("North 37.8245529, West 122.2483823", OAKLAND_LON, OAKLAND_LAT, 1e-6),
+        ("North 37.8245529 West 122.2483823", OAKLAND_LON, OAKLAND_LAT, 1e-6),
+        ("West 122.2483823 North 37.8245529", OAKLAND_LON, OAKLAND_LAT, 1e-6),
+        ("South 33.8688 East 151.2093", 151.2093, -33.8688, 1e-6),
+        ("East 151.2093 South 33.8688", 151.2093, -33.8688, 1e-6),
+        # Mixed single-hemisphere orientation (all 4 combinations)
+        ("37.8245529 N, -122.2483823", OAKLAND_LON, OAKLAND_LAT, 1e-6),
+        ("122.2483823 W, 37.8245529", OAKLAND_LON, OAKLAND_LAT, 1e-6),
+        ("-122.2483823, 37.8245529 N", OAKLAND_LON, OAKLAND_LAT, 1e-6),
+        ("37.8245529, 122.2483823 W", OAKLAND_LON, OAKLAND_LAT, 1e-6),
+        # Single-component colon-terminated degree token
+        ("37: N, 122: W", -122.0, 37.0, 1e-6),
         # ArcGIS Pro Copy DD format: Y0.0#####N X0.0#####E
         ("37.824553N 122.248383W", -122.248383, 37.824553, 1e-5),
         # Compact unspaced DD formats
@@ -71,6 +86,10 @@ def test_decimal_degrees(coord_input: str, expected_lon: float, expected_lat: fl
         ("""-122° 14' 54.18", +37° 49' 28.39\"""", DMS_EXPECTED_LON, DMS_EXPECTED_LAT, 1e-5),
         ("""37°49'28.39"N122°14'54.18"W""", DMS_EXPECTED_LON, DMS_EXPECTED_LAT, 1e-5),
         (r"37° 49\' 28.39\" N, 122° 14\' 54.18\" W", DMS_EXPECTED_LON, DMS_EXPECTED_LAT, 1e-5),
+        ("37° 49\u2019 28.39\u201d N, 122° 14\u2019 54.18\u201d W", DMS_EXPECTED_LON, DMS_EXPECTED_LAT, 1e-5),
+        # Southern hemisphere DMS must not treat 'S' as seconds
+        ("33° 52' 08 S, 151° 12' 33 E", 151.2091667, -33.8688889, 1e-5),
+        ("33°52'08S, 151°12'33E", 151.2091667, -33.8688889, 1e-5),
         # Unit letter 's' for seconds must not be confused with hemisphere 'S'
         # Default order (lon, lat) applies when neither coordinate has hemisphere tags
         (
@@ -119,17 +138,24 @@ def test_ddm(coord_input: str, expected_lon: float, expected_lat: float, tol: fl
 @pytest.mark.parametrize(
     ("coord_input", "expected_lon", "expected_lat", "tol"),
     [
-        # ArcGIS Pro UTM copy formats (Zone 10, Latitude Band S = Northern hemisphere 32-40N)
+        # ArcGIS Pro UTM copy formats (Zone 10/13, Latitude Band S = Northern hemisphere 32-40N)
         ("10S 566147 4186615", -122.24838, 37.82455, 1e-4),
+        ("13S 532214 4307262", -104.62843, 38.91367, 1e-4),
+        ("13S 532214E 4307262N", -104.62843, 38.91367, 1e-4),
+        ("13S 532214mE 4307262mN", -104.62843, 38.91367, 1e-4),
         ("10N 566147 4186615", -122.24838, 37.82455, 1e-4),
         ("10 566147mE 4186615mN", -122.24838, 37.82455, 1e-4),
         ("Zone 10N 566147 4186615", -122.24838, 37.82455, 1e-4),
         ("UTM Zone 10N 566147 4186615", -122.24838, 37.82455, 1e-4),
         ("UTM 10N 566147 4186615", -122.24838, 37.82455, 1e-4),
         ("10 North 566147 4186615", -122.24838, 37.82455, 1e-4),
-        # True Southern hemisphere UTM (Sydney Opera House: Zone 56 South)
+        # Latitude band U (Paris)
+        ("31U 448252 5411932", 2.2945, 48.8582, 1e-3),
+        # True Southern hemisphere UTM (Sydney Opera House: Zone 56 South / Band H)
         ("56 South 334863 6252431", 151.2149, -33.8555, 1e-3),
         ("UTM Zone 56S 334863 6252431", 151.2149, -33.8555, 1e-3),
+        ("56S 334863 6252431", 151.2149, -33.8555, 1e-3),
+        ("56H 334863 6252431", 151.2149, -33.8555, 1e-3),
     ],
 )
 def test_utm(coord_input: str, expected_lon: float, expected_lat: float, tol: float) -> None:
@@ -150,9 +176,17 @@ def test_utm(coord_input: str, expected_lon: float, expected_lat: float, tol: fl
         ("31UDQ4825211932", 2.2945, 48.8582, 1e-3),
         # MGRS Southern hemisphere: Blue Mountains, Australia
         ("56HKH12345678", 149.8933, -33.7900, 1e-3),
+        # MGRS 0-digit 100 km square & Band X (high-latitude 12° band)
+        ("10SEG", -122.434, 37.496, 1e-2),
+        ("33XVM1234567890", 8.955, 82.524, 1e-2),
         # GARS
         ("006AG", -177.25, -86.75, 0.5),
         ("006AG39", -177.25, -86.75, 0.5),
+        ("006AG1", -177.375, -86.625, 1e-3),
+        ("006AG2", -177.125, -86.625, 1e-3),
+        ("006AG3", -177.375, -86.875, 1e-3),
+        ("006AG4", -177.125, -86.875, 1e-3),
+        ("006AG15", -177.375, -86.625, 1e-3),
         # GEOREF
         ("MKPG1204", -1.7917, 51.075, 1e-3),
         ("GJPJ3417", -76.425, 38.2917, 1e-3),
@@ -179,6 +213,7 @@ def test_military_grids(coord_input: str, expected_lon: float, expected_lat: flo
         (("48", "51", "24", "2", "21", "07"), 48.0 + 51.0 / 60.0 + 24.0 / 3600.0, 2.0 + 21.0 / 60.0 + 7.0 / 3600.0, 1e-4),
         # Unquoted UTM paste
         (("10S", "566147", "4186615"), -122.24838, 37.82455, 1e-4),
+        (("13S", "532214", "4307262"), -104.62843, 38.91367, 1e-4),
         # Unquoted USNG paste
         (("10S", "EG", "6614", "8661"), -122.24838, 37.82455, 1e-3),
         # Unquoted ArcGIS Pro DD paste
@@ -239,6 +274,45 @@ def test_numeric_and_container_inputs(args: tuple[Any, ...], expected_lon: float
         # Minutes or seconds >= 60
         "37° 75' N, 122° 10' W",
         """37° 45' 80" N, 122° 10' 30" W""",
+        "37 75 N, 122 10 W",
+        "37:75 N, 122:10 W",
+        "37 45 80 N, 122 10 30 W",
+        # Invalid UTM-like inputs
+        "37 49 28",
+        "13532214 4307262",
+        # Invalid GEOREF minutes >= 60
+        "MKPG9999",
+        # Empty normalized component
+        "(), 37.8",
+        "37.8, ()",
+        # Mixed sign + hemisphere & duplicate hemisphere
+        "-37.8 N, 122.2 W",
+        "-37 49 28 N, 122 14 54 W",
+        "N 37 49 28 N, W 122 14 54",
+        # Invalid space-separated DMS/DDM components
+        "37 -49 28 N, 122 14 54 W",
+        "37 nan N, 122 14 W",
+        "37 49 28 10 N, 122 14 54 W",
+        # Overflowing DMS degrees
+        "9" * 310 + "° 0' N, 0° E",
+        # Invalid UTM zones & bands
+        "0N 500000 4000000",
+        "61N 500000 4000000",
+        "10I 566147 4186615",
+        "10O 566147 4186615",
+        "10Z 566147 4186615",
+        "10AB 566147 4186615",
+        # Invalid MGRS zones, digit counts, and 100 km grid letters
+        "0SEG6614786615",
+        "61SEG6614786615",
+        "10SEG66147",
+        "10SEG123456123456",
+        "10SJG6614786615",
+        "10SEW6614786615",
+        # Invalid GARS longitude/latitude bounds
+        "000AG",
+        "721AG",
+        "006RA",
         # Non-finite values
         "nan, 37.0",
         "inf, 37.0",
@@ -246,3 +320,20 @@ def test_numeric_and_container_inputs(args: tuple[Any, ...], expected_lon: float
 )
 def test_invalid_inputs(invalid_input: str) -> None:
     assert parse_coordinates(invalid_input) is None, f"Input should be invalid: {invalid_input}"
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        (),
+        ((),),
+        ([],),
+        (200.0, 37.0),
+        (95.0, 95.0),
+        (float("nan"), 37.0),
+        (float("inf"), 37.0),
+        (True, False),
+    ],
+)
+def test_invalid_api_inputs(args: tuple[Any, ...]) -> None:
+    assert parse_coordinates(*args) is None, f"Args should be invalid: {args}"

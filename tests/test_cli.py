@@ -97,6 +97,14 @@ def test_reverse_geocode(cli_runner: CliRunner, clifn: Command) -> None:
     assert result.exit_code == 0
     assert "US-CA" in result.output
 
+    result = cli_runner.invoke(clifn, "13S 532214 4307262")
+    assert result.exit_code == 0
+    assert "US-CO" in result.output
+
+    result = cli_runner.invoke(clifn, ["13S", "532214", "4307262"])
+    assert result.exit_code == 0
+    assert "US-CO" in result.output
+
     # MGRS / USNG
     result = cli_runner.invoke(clifn, "10SEG6614786615")
     assert result.exit_code == 0

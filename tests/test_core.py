@@ -57,6 +57,7 @@ def test_reverse_geocode(g: giso.Giso) -> None:
     assert giso.reverse_geocode("37.824553N 122.248383W") == "US-CA"
     assert giso.reverse_geocode("10SEG6614786615") == "US-CA"
     assert giso.reverse_geocode("10S 566147 4186615") == "US-CA"
+    assert giso.reverse_geocode("13S 532214 4307262") == "US-CO"
     assert giso.reverse_geocode((-122.2483823, 37.8245529)) == "US-CA"
     assert giso.reverse_geocode("-122.2483823", "37.8245529") == "US-CA"
     assert giso.reverse_geocode("invalid string") is None
