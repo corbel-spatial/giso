@@ -38,7 +38,7 @@ python -m pip install giso
   - **GARS**: e.g. `006AG39`
   - **GEOREF**: e.g. `MKPG1204`
   Supports all coordinate formats from Esri ArcGIS Pro's Coordinate Conversion and context menu options.
-  Quotes or escapes are not needed for any coordinate format.
+  Depending on your shell, coordinates containing shell metacharacters (such as ASCII quotes `'`/`"`, parentheses, or semicolons) may need to be quoted or escaped.
   Returns the corresponding ISO 3166-2 code.
 
 ```shell

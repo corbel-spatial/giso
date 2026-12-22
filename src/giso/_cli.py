@@ -127,35 +127,12 @@ def cli(
     Takes one of two inputs:
 
 
-    - A [bold yellow]coordinate[/bold yellow] in any of the following formats. Returns the corresponding ISO 3166-2 code, if found.
+    - A [bold yellow]coordinate[/bold yellow] (DD, DDM, DMS, UTM, MGRS/USNG, GARS, or GEOREF). Returns the corresponding ISO 3166-2 code, if found.
 
-        [bold]Decimal Degrees (DD):[/bold]
-        [green]> giso -122.2483823, 37.8245529[/green]
-        [green]> giso 37.8245529N 122.2483823W[/green]
+        [green]> giso -122.2483823, 37.8245529
+        > giso 10S 566147 4186615
 
-        [bold]Degrees Decimal Minutes (DDM):[/bold]
-        [green]> giso 37° 49.473′ N, 122° 14.903′ W[/green]
-        [green]> giso 37 49.473 N, 122 14.903 W[/green]
-
-        [bold]Degrees Minutes Seconds (DMS):[/bold]
-        [green]> giso 37° 49′ 28.4″ N, 122° 14′ 54.2″ W[/green]
-        [green]> giso 37 49 28.4 N, 122 14 54.2 W[/green]
-
-        [bold]Universal Transverse Mercator (UTM):[/bold]
-        [green]> giso 10S 566147 4186615[/green]
-        [green]> giso UTM Zone 10N 566147 4186615[/green]
-
-        [bold]Military Grid Reference System (MGRS) / US National Grid (USNG):[/bold]
-        [green]> giso 10SEG6614786615[/green]
-        [green]> giso 10S EG 6614 8661[/green]
-
-        [bold]Global Area Reference System (GARS):[/bold]
-        [green]> giso 006AG39[/green]
-
-        [bold]World Geographic Reference System (GEOREF):[/bold]
-        [green]> giso MKPG1204[/green]
-
-        Quotes or escapes are not needed for any coordinate format.
+        US-CA[/green]
 
 
     - A valid [bold yellow]ISO 3166-2 code[/bold yellow]. Returns the corresponding geometry as Well-Known Text (WKT).
