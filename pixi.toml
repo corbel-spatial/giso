@@ -4,7 +4,7 @@ platforms = ["linux-64", "linux-aarch64", "osx-64", "osx-arm64", "win-64"]
 
 [dependencies]
 geoarrow-pyarrow = ">=0.3.0,<0.4"
-geopandas = ">=1.2.0,<2"
+geopandas = ">=1.2.1,<2"
 rich-click = ">=1.9.9,<2"
 sedonadb = ">=0.5.0,<0.6"
 
@@ -15,17 +15,17 @@ giso = { path = ".", editable = true }
 conda-forge = { mapping = { sedonadb = "sedonadb" } }  # TODO missing win-64 wheels on pypi
 
 [environments.dev.dependencies]
-python = ">=3.15.2,<3.16"
+python = ">=3.15.3,<3.16"
 geoarrow-types = ">=0.4.1,<0.5"
-hypothesis = ">=6.170.15,<7"
-pandas-stubs = ">=3.1.0.261029,<4"
-pixi-pycharm = ">=0.0.12,<0.0.13"
+hypothesis = ">=6.177.1,<7"
+pandas-stubs = ">=3.1.2.261202,<4"
+pixi-pycharm = ">=0.0.13,<0.0.14"
 pytest = ">=9.2.0,<10"
 pytest-cov = ">=7.1.0,<8"
-ruff = ">=0.17.5,<0.18"
+ruff = ">=0.17.8,<0.18"
 scipy-stubs = ">=1.18.1.1,<2"
-ty = ">=0.0.104,<0.0.105"
-types-geopandas = ">=1.2.0.20261107,<2"
+ty = ">=1.5.0,<2"
+types-geopandas = ">=1.2.1.20261216,<2"
 types-shapely = ">=2.1.0.20260402,<3"
 
 [environments.dev.tasks]
@@ -36,6 +36,6 @@ lint = { depends-on = ["lint-ruff", "lint-ty"] }
 test = { cmd = "pytest ./tests", depends-on = ["lint"] }
 
 [environments.docs]
-dependencies = { jupyter = ">=1.1.1,<2", myst-parser = ">=5.2.0,<6", nbsphinx = ">=0.9.8,<0.10", notebook = ">=7.6.5,<8", pydata-sphinx-theme = ">=0.24.0,<0.25", sphinx = ">=9.2.0,<10", sphinx-copybutton = ">=0.5.2,<0.6" }
+dependencies = { jupyter = ">=1.1.1,<2", myst-parser = ">=5.2.0,<6", nbsphinx = ">=0.9.8,<0.10", notebook = ">=7.7.0,<8", pydata-sphinx-theme = ">=0.25.0,<0.26", sphinx = ">=9.2.0,<10", sphinx-copybutton = ">=0.5.2,<0.6" }
 tasks = { docs = "./docs/make html" }
 target = { win-64 = { tasks = { docs = "./docs/make.bat html" } } }
