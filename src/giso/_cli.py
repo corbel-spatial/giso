@@ -151,8 +151,10 @@ def cli(
     if len(args) == 0:
         return
 
-    # Check if input is an ISO 3166-2 code (e.g. US-CA, SG-01, GB-LND)
-    if len(args) == 1 and re.fullmatch(r"[A-Za-z]{2}-[A-Za-z0-9]{1,3}", args[0].strip()):
+    # Check if input is an ISO 3166-2 code (e.g. US-CA, SG-01, GB-LND, AQ-X01~)
+    if len(args) == 1 and re.fullmatch(
+        r"[A-Za-z]{2}-[A-Za-z0-9]{1,3}~?", args[0].strip()
+    ):
         from ._core import geocode
 
         iso_code = args[0].strip().upper()

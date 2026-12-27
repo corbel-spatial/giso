@@ -42,6 +42,10 @@ def test_geocode(cli_runner: CliRunner, clifn: Command) -> None:
     assert result.exit_code == 0
     assert "POLYGON" in result.output
 
+    result = cli_runner.invoke(clifn, "AQ-X01~")
+    assert result.exit_code == 0
+    assert "POLYGON" in result.output
+
     result = cli_runner.invoke(clifn, "bad input")
     assert result.exit_code == 0
     assert "POLYGON" not in result.output

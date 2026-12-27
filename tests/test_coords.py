@@ -264,6 +264,7 @@ def test_numeric_and_container_inputs(args: tuple[Any, ...], expected_lon: float
         "US-CA",
         "CA-ON",
         "GB-LND",
+        "AQ-X01~",
         # Out-of-range latitude (> 90)
         "95.0 N, 120.0 W",
         # Out-of-range longitude (> 180)

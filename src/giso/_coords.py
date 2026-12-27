@@ -492,8 +492,8 @@ def parse_coordinates(*args: Any) -> tuple[float, float] | None:
     if not joined:
         return None
 
-    # Protect ISO-3166-2 codes (e.g. US-CA, SG-01, GB-LND) from being parsed as coordinates
-    if re.fullmatch(r"[A-Za-z]{2}-[A-Za-z0-9]{1,3}", joined):
+    # Protect ISO-3166-2 codes (e.g. US-CA, SG-01, GB-LND, AQ-X01~) from being parsed as coordinates
+    if re.fullmatch(r"[A-Za-z]{2}-[A-Za-z0-9]{1,3}~?", joined):
         return None
 
     # Single-string grid formats: UTM, MGRS/USNG, GARS, GEOREF
