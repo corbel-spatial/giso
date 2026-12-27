@@ -9,6 +9,7 @@
       <excludeFolder url="file://$MODULE_DIR$/.github/.pixi" />
       <excludeFolder url="file://$MODULE_DIR$/.pixi" />
       <excludeFolder url="file://$MODULE_DIR$/dist" />
+      <excludeFolder url="file://$MODULE_DIR$/.hypothesis" />
     </content>
     <orderEntry type="jdk" jdkName="dev (giso)" jdkType="Python SDK" />
     <orderEntry type="sourceFolder" forTests="false" />

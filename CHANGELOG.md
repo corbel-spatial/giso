@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.1.0
+
+- Add multi-format coordinate parsing (DD, DDM, DMS, UTM, MGRS/USNG, GARS, GEOREF) and expose `parse_coordinates`
+- Extend `reverse_geocode` to accept formatted coordinate strings and tuples/lists
+- Improve CLI help text and document supported coordinate formats and shell quoting in README
+- Bump dev and CI dependencies
+
 ## v1.0.2
 
 - Add detailed JSON output option with `--json` flag
