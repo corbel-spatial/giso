@@ -71,3 +71,11 @@ def test_reverse_geocode_verbose(g: giso.Giso) -> None:
     r2 = giso.reverse_geocode(-122.2483823, 37.8245529, True)
     assert isinstance(r2, dict)
     assert r2["iso_3166_2"] == "US-CA"
+
+    r3 = g.reverse_geocode("37.824553N 122.248383W", True)
+    assert isinstance(r3, dict)
+    assert r3["iso_3166_2"] == "US-CA"
+
+    r4 = giso.reverse_geocode("37.824553N 122.248383W", verbose=True)
+    assert isinstance(r4, dict)
+    assert r4["iso_3166_2"] == "US-CA"
